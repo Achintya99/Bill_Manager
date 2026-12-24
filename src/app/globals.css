@@ -18,8 +18,46 @@
   --radius-md: 16px;
   --radius-lg: 22px;
   --nav-height: 70px;
+  --header-bg: rgba(246, 245, 240, 0.88);
+  --nav-bg: rgba(255, 255, 255, 0.94);
+  --warning-border: #fde68a;
+  --danger-border: #fecaca;
+  --info-border: #99f6e4;
+  --positive: #047857;
+  --paper: #fffdf8;
+  --scan-glow: rgba(20, 184, 166, 0.55);
+  color-scheme: light;
   --font-sans: var(--font-jakarta), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Dark mode follows the phone's setting. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1113;
+    --surface: #181b1f;
+    --surface-muted: #23272c;
+    --text: #eceef1;
+    --text-muted: #9aa2ad;
+    --border: #2b3036;
+    --accent: #2dd4bf;
+    --accent-hover: #5eead4;
+    --accent-soft: rgba(45, 212, 191, 0.12);
+    --danger: #f87171;
+    --danger-soft: rgba(248, 113, 113, 0.12);
+    --warning: #fbbf24;
+    --warning-soft: rgba(251, 191, 36, 0.1);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+    --header-bg: rgba(15, 17, 19, 0.86);
+    --nav-bg: rgba(24, 27, 31, 0.94);
+    --warning-border: rgba(251, 191, 36, 0.35);
+    --danger-border: rgba(248, 113, 113, 0.35);
+    --info-border: rgba(45, 212, 191, 0.35);
+    --positive: #34d399;
+    --paper: #1d2024;
+    color-scheme: dark;
+  }
 }
 
 * {
@@ -87,7 +125,7 @@ button {
   position: sticky;
   top: 0;
   z-index: 20;
-  background: rgba(246, 245, 240, 0.9);
+  background: var(--header-bg);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   padding: calc(env(safe-area-inset-top, 0px) + 16px) 18px 12px;
@@ -164,7 +202,7 @@ button {
 
 .btn-primary {
   background: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent, #ffffff);
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -184,7 +222,7 @@ button {
 .btn-danger {
   background: var(--danger-soft);
   color: var(--danger);
-  border: 1px solid #fecaca;
+  border: 1px solid var(--danger-border);
 }
 
 .btn-sm {
@@ -258,7 +296,7 @@ button {
 .pill.active {
   background: var(--accent);
   border-color: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent, #ffffff);
 }
 
 /* Category Chip */
@@ -294,19 +332,19 @@ button {
 .alert-warning {
   background: var(--warning-soft);
   color: var(--warning);
-  border: 1px solid #fde68a;
+  border: 1px solid var(--warning-border);
 }
 
 .alert-error {
   background: var(--danger-soft);
   color: var(--danger);
-  border: 1px solid #fecaca;
+  border: 1px solid var(--danger-border);
 }
 
 .alert-info {
   background: var(--accent-soft);
   color: var(--accent);
-  border: 1px solid #99f6e4;
+  border: 1px solid var(--info-border);
 }
 
 /* Bottom Navigation */
@@ -319,7 +357,7 @@ button {
   max-width: 480px;
   height: calc(var(--nav-height) + env(safe-area-inset-bottom, 0px));
   padding-bottom: env(safe-area-inset-bottom, 0px);
-  background: rgba(255, 255, 255, 0.94);
+  background: var(--nav-bg);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border-top: 1px solid var(--border);
@@ -359,11 +397,11 @@ button {
   height: 52px;
   border-radius: 50%;
   background: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent, #ffffff);
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 6px 16px rgba(15, 118, 110, 0.35);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 40%, transparent);
   border: 3px solid var(--bg);
 }
 
@@ -413,4 +451,381 @@ button {
 
 .spin {
   animation: spin 0.9s linear infinite;
+}
+
+/* In dark mode the accent is light, so text on it must be dark. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --on-accent: #042f2e;
+  }
+}
+
+/* ---------- Visual refresh ---------- */
+
+.cat-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  flex-shrink: 0;
+  color: var(--cat-color);
+  background: color-mix(in srgb, var(--cat-color) 14%, transparent);
+}
+
+/* Category colours are dark-ish; lift them so they stay readable on a dark background. */
+@media (prefers-color-scheme: dark) {
+  .cat-icon {
+    color: color-mix(in srgb, var(--cat-color) 60%, white);
+    background: color-mix(in srgb, var(--cat-color) 30%, transparent);
+  }
+}
+
+/* Overview hero */
+.hero {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 16%, var(--surface)), var(--surface) 70%);
+}
+
+.hero-amount {
+  font-size: 2.2rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  margin-top: 4px;
+}
+
+.delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+/* Spending more than last month is shown in warning colours, less in green. */
+.delta.up {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.delta.down {
+  background: color-mix(in srgb, var(--positive) 12%, transparent);
+  color: var(--positive);
+}
+
+.month-bars-caption {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  font-weight: 600;
+  margin: 14px 0 6px;
+}
+
+.month-bars {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 8px;
+  height: 108px;
+}
+
+.month-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+}
+
+.month-bar-track {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  border-radius: 8px;
+  background: var(--surface-muted);
+  overflow: hidden;
+}
+
+.month-bar-fill {
+  width: 100%;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 45%, var(--surface-muted));
+  transition: height 0.4s ease, background-color 0.15s ease;
+}
+
+.month-bar.active .month-bar-fill {
+  background: var(--accent);
+}
+
+.month-bar-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.month-bar.active .month-bar-label {
+  color: var(--text);
+}
+
+/* Donut */
+.donut {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.donut svg circle {
+  transition: stroke-dasharray 0.4s ease;
+}
+
+.donut-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.legend-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+}
+
+.legend-row + .legend-row {
+  border-top: 1px solid var(--border);
+}
+
+/* List rows (bills, items) */
+.list-card {
+  padding: 4px 14px;
+}
+
+.list-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  min-width: 0;
+}
+
+.list-row + .list-row {
+  border-top: 1px solid var(--border);
+}
+
+.list-row-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.list-row-title {
+  font-weight: 600;
+  font-size: 0.95rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.list-row-meta {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.list-row-amount {
+  font-weight: 700;
+  font-size: 0.95rem;
+  white-space: nowrap;
+}
+
+.day-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 6px 4px 8px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.day-header .mono {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* Bill detail: a paper receipt */
+.receipt {
+  position: relative;
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-bottom: none;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  padding: 22px 18px 26px;
+  box-shadow: var(--shadow-md);
+  margin-bottom: 14px;
+}
+
+/* Torn zig-zag bottom edge: a row of downward teeth in the paper colour. */
+.receipt::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -10px;
+  height: 10px;
+  background: conic-gradient(from -45deg at 50% 100%, var(--paper) 90deg, transparent 0) 0 0 / 20px 10px repeat-x;
+}
+
+.receipt-head {
+  text-align: center;
+  margin-bottom: 14px;
+}
+
+.receipt-merchant {
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.receipt-sub {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.receipt-rule {
+  border: none;
+  border-top: 2px dashed var(--border);
+  margin: 12px 0;
+}
+
+.receipt-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+}
+
+.receipt-line-name {
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+.receipt-line-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.receipt-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-weight: 700;
+}
+
+.stack-bar {
+  display: flex;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  gap: 2px;
+  margin-top: 10px;
+}
+
+/* Scanning: the photo with a moving scan line */
+.scan-preview {
+  position: relative;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--surface-muted);
+  max-height: 380px;
+}
+
+.scan-preview img {
+  display: block;
+  width: 100%;
+  max-height: 380px;
+  object-fit: cover;
+  filter: saturate(0.9);
+}
+
+.scan-preview::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.scan-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--accent);
+  box-shadow: 0 0 18px 6px var(--scan-glow);
+  animation: scan-sweep 2.2s ease-in-out infinite alternate;
+}
+
+@keyframes scan-sweep {
+  from {
+    top: 4%;
+  }
+  to {
+    top: 94%;
+  }
+}
+
+/* Loading placeholders */
+.skeleton {
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--surface-muted) 25%, var(--border) 50%, var(--surface-muted) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.3s linear infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.fade-in {
+  animation: fade-in 0.3s ease both;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scan-line,
+  .skeleton,
+  .fade-in,
+  .spin {
+    animation: none;
+  }
 }

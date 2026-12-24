@@ -322,12 +322,24 @@ export default function ScanPage() {
         )}
 
         {step === "scanning" && (
-          <div className="card empty-state" style={{ padding: "56px 20px" }}>
-            <Loader2 size={32} className="spin" color="var(--accent)" />
-            <h3>Scanning your bill...</h3>
-            <p style={{ fontSize: "0.9rem" }}>
-              Extracting merchant, date, line items, and spending categories.
-            </p>
+          <div className="fade-in" style={{ display: "flex", flexDirection: "column", gap: 14 }} aria-live="polite">
+            {previewUrl ? (
+              <div className="scan-preview">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={previewUrl} alt="The receipt being read" />
+                <span className="scan-line" aria-hidden="true" />
+              </div>
+            ) : (
+              <div className="card empty-state" style={{ padding: "40px 20px" }}>
+                <Loader2 size={32} className="spin" color="var(--accent)" />
+              </div>
+            )}
+            <div style={{ textAlign: "center" }}>
+              <h3 style={{ fontSize: "1.05rem" }}>Reading your bill…</h3>
+              <p style={{ fontSize: "0.88rem", color: "var(--text-muted)", marginTop: 2 }}>
+                Finding the store, date, items and prices.
+              </p>
+            </div>
           </div>
         )}
 

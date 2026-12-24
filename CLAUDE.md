@@ -16,6 +16,22 @@ npm run build     # production build + type check
 npm run dev       # needs .env.local (see .env.example)
 ```
 
+### Local development without touching the real Firebase project
+Needs Java 11+ for the Firestore emulator.
+```bash
+npm run emulators   # auth on 127.0.0.1:9099, Firestore on 127.0.0.1:8085
+npm run seed        # demo@example.com with ~6 months of Madrid receipts
+```
+Then put this in `.env.local` and run `npm run dev`. "Continue with Google" signs in as the demo user:
+```
+NEXT_PUBLIC_FIREBASE_API_KEY=demo-key
+NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=demo-bill-manager.firebaseapp.com
+NEXT_PUBLIC_FIREBASE_PROJECT_ID=demo-bill-manager
+NEXT_PUBLIC_FIREBASE_APP_ID=demo
+NEXT_PUBLIC_FIREBASE_EMULATORS=1
+```
+`/api/scan` rejects emulator sign-ins (their tokens are unsigned), so test the review screen by intercepting `/api/scan` in Playwright. Never set `NEXT_PUBLIC_FIREBASE_EMULATORS` on Vercel.
+
 ## Product decisions (from the product owner)
 - English only: the UI is in English and every item name is translated to English. The original Spanish text is not stored.
 - Saved bills are not editable (delete and re-enter instead).
@@ -24,6 +40,8 @@ npm run dev       # needs .env.local (see .env.example)
 
 ## Conventions
 - Keep pure logic in `src/lib/` with tests in `src/lib/__tests__/`; pages stay thin.
+- Styling: colours are CSS variables in `src/app/globals.css`, with a dark-mode set under `prefers-color-scheme: dark`. Don't hard-code colours in components; category colours go through `CategoryIcon` (`--cat-color`).
+- Shared UI: `CategoryIcon`/`MerchantAvatar`, `MonthBars`/`Donut`/`Sparkline` (`src/components/Charts.tsx`), `ListSkeleton`. Dates shown to people go through `formatFriendlyDate` (`src/lib/insights.ts`).
 - Money: sum with `sumAmounts` (exact to the cent). Discount lines are negative and must stay allowed.
 - Dates are `YYYY-MM-DD`; use `localToday()` for "today", never `toISOString()` (that is UTC).
 - `/api/scan` must keep rejecting requests without a valid Firebase ID token: the server's Gemini key is otherwise open to anyone.

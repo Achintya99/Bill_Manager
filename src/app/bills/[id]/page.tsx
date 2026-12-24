@@ -6,6 +6,8 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/components/AuthContext";
 import { deleteBill, getBillWithItems, getCategories } from "@/lib/db";
 import { formatCurrency } from "@/lib/grouping";
+import { formatFriendlyDate } from "@/lib/insights";
+import { CategoryIcon } from "@/components/CategoryIcon";
 import type { Bill, BillItem, Category } from "@/lib/types";
 import { ArrowLeft, Trash2, Loader2, CloudOff } from "lucide-react";
 
@@ -74,16 +76,9 @@ function BillDetail() {
           <Link href="/bills" className="btn btn-secondary btn-sm" aria-label="Back to bills">
             <ArrowLeft size={16} />
           </Link>
-          <div>
-            <h1 className="page-title" style={{ fontSize: "1.15rem" }}>
-              {bill ? bill.merchant : "Bill Detail"}
-            </h1>
-            {bill && (
-              <p className="page-subtitle mono">
-                {bill.date} · {bill.currency}
-              </p>
-            )}
-          </div>
+          <h1 className="page-title" style={{ fontSize: "1.15rem" }}>
+            Receipt
+          </h1>
         </div>
         {bill && (
           <button
@@ -118,80 +113,125 @@ function BillDetail() {
             </Link>
           </div>
         ) : (
-          <>
-            <section className="card">
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-                <span className="field-label">Total</span>
-                <span className="mono" style={{ fontSize: "1.6rem", fontWeight: 700 }}>
-                  {formatCurrency(bill.total, bill.currency)}
-                </span>
-              </div>
-              {typeof bill.printedTotal === "number" &&
-                Math.round(bill.printedTotal * 100) !== Math.round(bill.total * 100) && (
-                  <p style={{ fontSize: "0.84rem", color: "var(--warning)", marginTop: 6 }}>
-                    The receipt says {formatCurrency(bill.printedTotal, bill.currency)}.
-                  </p>
-                )}
-              {bill.notes && (
-                <p style={{ fontSize: "0.86rem", color: "var(--text-muted)", marginTop: 8 }}>
-                  {bill.notes}
-                </p>
-              )}
-            </section>
-
-            <section className="card">
-              <div className="card-header">
-                <h2 className="card-title">Line Items ({items.length})</h2>
-              </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                {items.map((item) => {
-                  const cat = categoryMap.get(item.categoryId);
-                  return (
-                    <div
-                      key={item.id}
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "flex-start",
-                        paddingBottom: 10,
-                        borderBottom: "1px solid var(--border)",
-                        gap: 10,
-                      }}
-                    >
-                      <div>
-                        <div style={{ fontWeight: 600, fontSize: "0.94rem" }}>{item.name}</div>
-                        <div
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 8,
-                            marginTop: 4,
-                            fontSize: "0.78rem",
-                            color: "var(--text-muted)",
-                          }}
-                        >
-                          <span className="mono">
-                            {item.quantity} x {formatCurrency(item.unitPrice, item.currency)}
-                          </span>
-                          {cat && (
-                            <span className="cat-chip">
-                              <span className="cat-dot" style={{ background: cat.color }} />
-                              {cat.name}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                      <span className="mono" style={{ fontWeight: 700 }}>
-                        {formatCurrency(item.totalPrice, item.currency)}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          </>
+          <ReceiptCard bill={bill} items={items} categoryMap={categoryMap} />
         )}
       </main>
     </>
+  );
+}
+
+/** The bill drawn as a paper receipt, with a bar showing how it splits across categories. */
+function ReceiptCard({
+  bill,
+  items,
+  categoryMap,
+}: {
+  bill: Bill;
+  items: BillItem[];
+  categoryMap: Map<string, Category>;
+}) {
+  const byCategory = new Map<string, number>();
+  for (const item of items) {
+    byCategory.set(item.categoryId, (byCategory.get(item.categoryId) ?? 0) + Math.max(Number(item.totalPrice) || 0, 0));
+  }
+  const positiveTotal = [...byCategory.values()].reduce((a, b) => a + b, 0);
+  // When every line is in one category, say it once instead of on every line.
+  const singleCategory = byCategory.size === 1 ? categoryMap.get([...byCategory.keys()][0]) : undefined;
+  const printedDiffers =
+    typeof bill.printedTotal === "number" && Math.round(bill.printedTotal * 100) !== Math.round(bill.total * 100);
+
+  return (
+    <article className="receipt fade-in">
+      <header className="receipt-head">
+        <div className="receipt-merchant">{bill.merchant}</div>
+        <div className="receipt-sub">
+          {formatFriendlyDate(bill.date)} · {bill.itemCount} {bill.itemCount === 1 ? "item" : "items"}
+        </div>
+        {singleCategory && (
+          <span className="cat-chip" style={{ marginTop: 8 }}>
+            <CategoryIcon category={singleCategory} size={18} />
+            {singleCategory.name}
+          </span>
+        )}
+      </header>
+
+      <hr className="receipt-rule" />
+
+      {items.map((item) => {
+        const cat = categoryMap.get(item.categoryId);
+        const showUnit = item.quantity !== 1;
+        const showCategory = !singleCategory;
+        return (
+          <div key={item.id} className="receipt-line">
+            <div style={{ minWidth: 0 }}>
+              <div className="receipt-line-name">{item.name}</div>
+              {(showCategory || showUnit) && (
+                <div className="receipt-line-meta">
+                  {showCategory && cat && <CategoryIcon category={cat} size={18} />}
+                  {showCategory && <span>{cat?.name ?? "Other"}</span>}
+                  {showUnit && (
+                    <span className="mono">
+                      {showCategory ? "· " : ""}
+                      {item.quantity} × {formatCurrency(item.unitPrice, item.currency)}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+            <span
+              className="mono"
+              style={{ fontWeight: 600, color: item.totalPrice < 0 ? "var(--positive)" : undefined, whiteSpace: "nowrap" }}
+            >
+              {formatCurrency(item.totalPrice, item.currency)}
+            </span>
+          </div>
+        );
+      })}
+
+      <hr className="receipt-rule" />
+
+      <div className="receipt-total">
+        <span>TOTAL</span>
+        <span className="mono" style={{ fontSize: "1.5rem" }}>
+          {formatCurrency(bill.total, bill.currency)}
+        </span>
+      </div>
+      {printedDiffers && (
+        <p style={{ fontSize: "0.82rem", color: "var(--warning)", marginTop: 6 }}>
+          The receipt says {formatCurrency(bill.printedTotal!, bill.currency)}.
+        </p>
+      )}
+
+      {positiveTotal > 0 && byCategory.size > 1 && (
+        <>
+          <div className="stack-bar" aria-hidden="true">
+            {[...byCategory.entries()]
+              .sort((a, b) => b[1] - a[1])
+              .map(([catId, amount]) => (
+                <span
+                  key={catId}
+                  style={{ width: `${(amount / positiveTotal) * 100}%`, background: categoryMap.get(catId)?.color ?? "#64748b" }}
+                />
+              ))}
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 12px", marginTop: 8, fontSize: "0.76rem", color: "var(--text-muted)" }}>
+            {[...byCategory.entries()]
+              .sort((a, b) => b[1] - a[1])
+              .map(([catId, amount]) => (
+                <span key={catId} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                  <span className="cat-dot" style={{ background: categoryMap.get(catId)?.color ?? "#64748b" }} />
+                  {categoryMap.get(catId)?.name ?? "Other"} {Math.round((amount / positiveTotal) * 100)}%
+                </span>
+              ))}
+          </div>
+        </>
+      )}
+
+      {bill.notes && (
+        <p style={{ fontSize: "0.84rem", color: "var(--text-muted)", marginTop: 14, fontStyle: "italic" }}>
+          {bill.notes}
+        </p>
+      )}
+    </article>
   );
 }
