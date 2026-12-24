@@ -76,7 +76,7 @@ Rules:
 - Make sure quantity * unitPrice roughly equals totalPrice. If only line total is shown, set quantity=1 and unitPrice=totalPrice.
 - Pick the best matching categoryName from the provided list; use "Other" if unsure.`;
 
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
+    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(
       apiKey
     )}`;
 
