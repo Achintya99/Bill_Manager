@@ -2,18 +2,28 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/components/AuthContext";
 import { deleteBill, getBillWithItems, getCategories } from "@/lib/db";
 import { formatCurrency } from "@/lib/grouping";
 import type { Bill, BillItem, Category } from "@/lib/types";
-import { ArrowLeft, Trash2, Loader2 } from "lucide-react";
+import { ArrowLeft, Trash2, Loader2, CloudOff } from "lucide-react";
 
 export default function BillDetailPage() {
+  return (
+    <React.Suspense fallback={null}>
+      <BillDetail />
+    </React.Suspense>
+  );
+}
+
+function BillDetail() {
   const { user } = useAuth();
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const billId = params.id;
+  // Set by the scan screen when the save hasn't reached the server yet (no signal).
+  const pendingSync = useSearchParams().get("pending") === "1";
 
   const [bill, setBill] = useState<Bill | null>(null);
   const [items, setItems] = useState<BillItem[]>([]);
@@ -89,6 +99,12 @@ export default function BillDetailPage() {
       </header>
 
       <main className="page-content">
+        {pendingSync && (
+          <div className="alert alert-info">
+            <CloudOff size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+            <span>Saved on this phone. It will sync to the cloud when you&apos;re back online.</span>
+          </div>
+        )}
         {loading ? (
           <div className="card empty-state">
             <Loader2 size={24} className="spin" />
@@ -110,6 +126,12 @@ export default function BillDetailPage() {
                   {formatCurrency(bill.total, bill.currency)}
                 </span>
               </div>
+              {typeof bill.printedTotal === "number" &&
+                Math.round(bill.printedTotal * 100) !== Math.round(bill.total * 100) && (
+                  <p style={{ fontSize: "0.84rem", color: "var(--warning)", marginTop: 6 }}>
+                    The receipt says {formatCurrency(bill.printedTotal, bill.currency)}.
+                  </p>
+                )}
               {bill.notes && (
                 <p style={{ fontSize: "0.86rem", color: "var(--text-muted)", marginTop: 8 }}>
                   {bill.notes}

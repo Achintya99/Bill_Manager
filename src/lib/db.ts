@@ -20,6 +20,10 @@ import {
   type ExportPayload,
 } from "./types";
 import { normalizeItemName } from "./grouping";
+import { sumAmounts } from "./scan";
+
+/** How long a save waits for the server before treating the bill as saved on the phone (synced later). */
+const SYNC_WAIT_MS = 5000;
 
 function requireDb() {
   if (!db) {
@@ -72,6 +76,7 @@ export interface NewBillInput {
   date: string;
   currency: string;
   notes?: string;
+  printedTotal?: number | null;
   items: {
     name: string;
     quantity: number;
@@ -81,18 +86,29 @@ export interface NewBillInput {
   }[];
 }
 
-export async function saveBillWithItems(uid: string, input: NewBillInput): Promise<string> {
+/**
+ * Saves a bill and its items. The write lands in the phone's offline cache straight away; `synced` is
+ * false when the server hasn't confirmed it within a few seconds (no signal). Firestore then uploads
+ * it automatically once the phone is back online.
+ */
+export async function saveBillWithItems(
+  uid: string,
+  input: NewBillInput
+): Promise<{ billId: string; synced: boolean }> {
   const firestore = requireDb();
   const billRef = doc(userCol(uid, "bills"));
   const billId = billRef.id;
 
-  const total = input.items.reduce((sum, item) => sum + Number(item.totalPrice || 0), 0);
+  const total = sumAmounts(input.items.map((item) => Number(item.totalPrice || 0)));
   const bill: Bill = {
     id: billId,
     merchant: input.merchant.trim() || "Unknown Merchant",
     date: input.date,
     currency: input.currency || "INR",
-    total: Number(total.toFixed(2)),
+    total,
+    ...(typeof input.printedTotal === "number" && Number.isFinite(input.printedTotal)
+      ? { printedTotal: input.printedTotal }
+      : {}),
     itemCount: input.items.length,
     createdAt: new Date().toISOString(),
     ...(input.notes?.trim() ? { notes: input.notes.trim() } : {}),
@@ -119,8 +135,18 @@ export async function saveBillWithItems(uid: string, input: NewBillInput): Promi
     batch.set(itemRef, billItem);
   }
 
-  await batch.commit();
-  return billId;
+  const commit = batch.commit();
+  const timedOut = Symbol("timedOut");
+  const outcome = await Promise.race([
+    commit.then(() => "synced" as const),
+    new Promise<typeof timedOut>((resolve) => setTimeout(() => resolve(timedOut), SYNC_WAIT_MS)),
+  ]);
+  if (outcome === timedOut) {
+    // Still queued on the phone; report a later failure (e.g. permissions) instead of losing it silently.
+    commit.catch((err) => console.error("Bill failed to sync:", err));
+    return { billId, synced: false };
+  }
+  return { billId, synced: true };
 }
 
 export async function getBills(uid: string): Promise<Bill[]> {
@@ -177,7 +203,8 @@ export async function exportAllData(uid: string): Promise<ExportPayload> {
     bills,
     items,
     categories,
-    settings,
+    // Never put the Gemini API key in a backup file.
+    settings: { defaultCurrency: settings.defaultCurrency },
   };
 }
 
@@ -185,7 +212,7 @@ export async function importAllData(uid: string, payload: ExportPayload): Promis
   const firestore = requireDb();
   const CHUNK_SIZE = 400;
 
-  const ops: { ref: ReturnType<typeof doc>; data: unknown }[] = [];
+  const ops: { ref: ReturnType<typeof doc>; data: unknown; merge?: boolean }[] = [];
 
   for (const cat of payload.categories || []) {
     ops.push({ ref: doc(userCol(uid, "categories"), cat.id), data: cat });
@@ -199,14 +226,17 @@ export async function importAllData(uid: string, payload: ExportPayload): Promis
   if (payload.settings) {
     ops.push({
       ref: doc(userCol(uid, "settings"), "preferences"),
+      // Merge, so restoring a backup (which has no API key) keeps the key saved on this account.
       data: payload.settings,
+      merge: true,
     });
   }
 
   for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
     const batch = writeBatch(firestore);
     for (const op of ops.slice(i, i + CHUNK_SIZE)) {
-      batch.set(op.ref, op.data);
+      if (op.merge) batch.set(op.ref, op.data as object, { merge: true });
+      else batch.set(op.ref, op.data as object);
     }
     await batch.commit();
   }
