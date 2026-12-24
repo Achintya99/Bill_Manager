@@ -7,7 +7,8 @@ describe("POST /api/scan", () => {
     process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = "bill-manager-test";
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const { POST } = await import("../../app/api/scan/route");
-    for (const headers of [{}, { authorization: "Bearer not-a-real-token" }]) {
+    const cases: Record<string, string>[] = [{}, { authorization: "Bearer not-a-real-token" }];
+    for (const headers of cases) {
       const req = new NextRequest("http://localhost/api/scan", {
         method: "POST",
         headers: { "content-type": "application/json", ...headers },
