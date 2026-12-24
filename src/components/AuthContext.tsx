@@ -2,7 +2,9 @@
 
 import React, { createContext, useContext, useEffect, useState } from "react";
 import {
+  GoogleAuthProvider,
   onAuthStateChanged,
+  signInWithCredential,
   signInWithPopup,
   signInWithRedirect,
   signOut as firebaseSignOut,
@@ -49,6 +51,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signIn = async () => {
     if (!auth || !googleProvider) return;
     setAuthError(null);
+    if (process.env.NEXT_PUBLIC_FIREBASE_EMULATORS === "1") {
+      // Local emulators only: sign in as the demo user from scripts/seed-emulator.mjs (no Google popup).
+      const fakeToken = JSON.stringify({ sub: "demo-user", email: "demo@example.com", email_verified: true, name: "Demo User" });
+      await signInWithCredential(auth, GoogleAuthProvider.credential(fakeToken));
+      return;
+    }
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err: unknown) {

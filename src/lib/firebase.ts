@@ -1,6 +1,7 @@
 import { initializeApp, getApps, getApp, type FirebaseApp } from "firebase/app";
-import { getAuth, GoogleAuthProvider, type Auth } from "firebase/auth";
+import { connectAuthEmulator, getAuth, GoogleAuthProvider, type Auth } from "firebase/auth";
 import {
+  connectFirestoreEmulator,
   getFirestore,
   initializeFirestore,
   persistentLocalCache,
@@ -46,6 +47,20 @@ if (typeof window !== "undefined" && isFirebaseConfigured) {
   } else {
     db = getFirestore(app);
   }
+}
+
+// Local development only: NEXT_PUBLIC_FIREBASE_EMULATORS=1 talks to the Firebase emulators
+// (auth on 9099, Firestore on 8085) instead of the real project. Never set it on Vercel.
+if (
+  typeof window !== "undefined" &&
+  process.env.NEXT_PUBLIC_FIREBASE_EMULATORS === "1" &&
+  auth &&
+  db &&
+  !(globalThis as { __emulatorsConnected?: boolean }).__emulatorsConnected
+) {
+  connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
+  connectFirestoreEmulator(db, "127.0.0.1", 8085);
+  (globalThis as { __emulatorsConnected?: boolean }).__emulatorsConnected = true;
 }
 
 export { app, auth, db, googleProvider };

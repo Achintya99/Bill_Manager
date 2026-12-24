@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "vitest run"
+    "test": "vitest run",
+    "emulators": "npx --yes firebase-tools@14 emulators:start --only auth,firestore --project demo-bill-manager",
+    "seed": "node scripts/seed-emulator.mjs"
   },
   "dependencies": {
     "firebase": "^11.0.2",
