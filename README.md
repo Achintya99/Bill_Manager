@@ -4,7 +4,7 @@ A mobile-first **Progressive Web App (PWA)** for scanning bills on your phone, e
 
 ## Features
 - **Phone-First PWA**: Installable on iOS & Android home screens with native camera capture (`capture="environment"`).
-- **AI Receipt Scanning**: Uses `gemini-2.5-flash` (free tier) to extract merchant, date, currency, line items, quantities, prices, and categories—with a manual entry fallback.
+- **AI Receipt Scanning**: Uses `gemini-3.5-flash-lite` (free tier) to extract merchant, date, currency, line items, quantities, prices, and categories—with a manual entry fallback.
 - **Zero-Cost Cloud Sync**: Uses **Firebase Auth (Google Sign-In)** + **Cloud Firestore (Spark Free Plan)** with offline caching. Photos are discarded after extraction so you never need paid cloud storage.
 - **Smart Grouping**: View recurring purchases grouped by **Item** (e.g., every time you bought Milk, total spent, and dates), by **Category**, or by **Date**.
 - **Multi-Currency & Custom Categories**: Supports INR (`₹`), USD (`$`), EUR (`€`), GBP (`£`), AED, SGD, and JPY, plus custom categories and JSON backup export/import.
@@ -33,7 +33,7 @@ A mobile-first **Progressive Web App (PWA)** for scanning bills on your phone, e
    - `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET`
    - `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID`
    - `NEXT_PUBLIC_FIREBASE_APP_ID`
-   - `GEMINI_API_KEY` (optional if entered in Settings)
+   - `GEMINI_API_KEY` (optional if entered in Settings). Only signed-in users of your app can use it: `/api/scan` checks the Firebase sign-in token.
 4. In Firebase Console -> **Authentication -> Settings -> Authorized domains**, add your deployed `*.vercel.app` domain.
 5. Open the Vercel URL on your phone and tap **Add to Home Screen** (iOS Safari: Share -> Add to Home Screen; Android Chrome: Menu -> Install App).
 
