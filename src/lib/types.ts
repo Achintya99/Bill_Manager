@@ -10,7 +10,8 @@ export interface Bill {
   merchant: string;
   date: string; // YYYY-MM-DD
   currency: string; // ISO 4217 code e.g. INR, USD
-  total: number;
+  total: number; // sum of the items
+  printedTotal?: number; // total printed on the receipt, when known
   itemCount: number;
   createdAt: string; // ISO timestamp
   notes?: string;
@@ -45,9 +46,9 @@ export interface ScannedItemDraft {
 
 export interface ScanResult {
   merchant: string;
-  date: string;
+  date: string | null; // null when the receipt's date could not be read
   currency: string;
-  total: number;
+  total: number | null; // total printed on the receipt; null when unreadable
   items: ScannedItemDraft[];
 }
 

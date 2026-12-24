@@ -6,6 +6,7 @@ import { useAuth } from "@/components/AuthContext";
 import { getCategories, getSettings, saveBillWithItems } from "@/lib/db";
 import { compressReceiptImage } from "@/lib/image";
 import { formatCurrency } from "@/lib/grouping";
+import { localToday, totalMismatch } from "@/lib/scan";
 import {
   DEFAULT_CATEGORIES,
   SUPPORTED_CURRENCIES,
@@ -45,10 +46,14 @@ export default function ScanPage() {
   const [step, setStep] = useState<"capture" | "scanning" | "review">("capture");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [dateUnreadable, setDateUnreadable] = useState(false);
+  const [printedTotal, setPrintedTotal] = useState<number | null>(null);
 
   // Editable bill draft
   const [merchant, setMerchant] = useState("");
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => localToday());
   const [currency, setCurrency] = useState("INR");
   const [notes, setNotes] = useState("");
   const [items, setItems] = useState<EditableItem[]>([]);
@@ -77,17 +82,23 @@ export default function ScanPage() {
     return partial ? partial.id : "other";
   };
 
-  const handleFileSelected = async (file: File | undefined) => {
-    if (!file) return;
+  const handleFileSelected = async (input: HTMLInputElement) => {
+    const file = input.files?.[0];
+    // Reset so picking the same photo again (after "Retake") still triggers a scan.
+    input.value = "";
+    if (!file || !user) return;
     setError(null);
     setStep("scanning");
 
     try {
       const compressed = await compressReceiptImage(file);
+      setPreviewUrl(compressed.previewUrl);
+      const idToken = await user.getIdToken();
       const res = await fetch("/api/scan", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          Authorization: `Bearer ${idToken}`,
           ...(geminiApiKey ? { "x-gemini-api-key": geminiApiKey } : {}),
         },
         body: JSON.stringify({
@@ -107,7 +118,10 @@ export default function ScanPage() {
 
       const result = data as ScanResult;
       setMerchant(result.merchant || "");
-      setDate(result.date || new Date().toISOString().slice(0, 10));
+      // Never guess the date: leave it empty for the user to fill in when it couldn't be read.
+      setDate(result.date || "");
+      setDateUnreadable(!result.date);
+      setPrintedTotal(typeof result.total === "number" ? result.total : null);
       setCurrency(result.currency || defaultCurrency);
       setItems(
         result.items.length > 0
@@ -139,7 +153,9 @@ export default function ScanPage() {
 
   const startManualDraft = () => {
     setMerchant("");
-    setDate(new Date().toISOString().slice(0, 10));
+    setDate(localToday());
+    setDateUnreadable(false);
+    setPrintedTotal(null);
     setCurrency(defaultCurrency);
     setItems([createBlankItem()]);
     setStep("review");
@@ -167,24 +183,34 @@ export default function ScanPage() {
   };
 
   const computedTotal = items.reduce((sum, i) => sum + (Number(i.totalPrice) || 0), 0);
+  const mismatch = totalMismatch(
+    items.map((i) => Number(i.totalPrice) || 0),
+    printedTotal
+  );
 
   const handleSaveBill = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return;
+    if (!user || savingRef.current) return; // ignore double taps
+    if (!date) {
+      setError("Please enter the date of the bill.");
+      return;
+    }
     const validItems = items.filter((i) => i.name.trim().length > 0);
     if (validItems.length === 0) {
       setError("Please add at least one item with a name.");
       return;
     }
 
+    savingRef.current = true;
     setSaving(true);
     setError(null);
     try {
-      const billId = await saveBillWithItems(user.uid, {
+      const { billId, synced } = await saveBillWithItems(user.uid, {
         merchant: merchant.trim() || "Unknown Merchant",
         date,
         currency,
         notes,
+        printedTotal,
         items: validItems.map((i) => ({
           name: i.name,
           quantity: i.quantity,
@@ -193,9 +219,10 @@ export default function ScanPage() {
           categoryId: i.categoryId,
         })),
       });
-      router.push(`/bills/${billId}`);
+      router.push(`/bills/${billId}${synced ? "" : "?pending=1"}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save bill.");
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -218,6 +245,7 @@ export default function ScanPage() {
             onClick={() => {
               setStep("capture");
               setError(null);
+              setPreviewUrl(null);
             }}
           >
             Retake
@@ -241,14 +269,14 @@ export default function ScanPage() {
               accept="image/*"
               capture="environment"
               style={{ display: "none" }}
-              onChange={(e) => handleFileSelected(e.target.files?.[0])}
+              onChange={(e) => handleFileSelected(e.target)}
             />
             <input
               ref={galleryInputRef}
               type="file"
               accept="image/*"
               style={{ display: "none" }}
-              onChange={(e) => handleFileSelected(e.target.files?.[0])}
+              onChange={(e) => handleFileSelected(e.target)}
             />
 
             <button
@@ -305,6 +333,20 @@ export default function ScanPage() {
 
         {step === "review" && (
           <form onSubmit={handleSaveBill} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+            {previewUrl && (
+              <section className="card" style={{ padding: 8 }}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={previewUrl}
+                  alt="Photo of the receipt, to compare with the items below"
+                  style={{ width: "100%", maxHeight: 420, objectFit: "contain", borderRadius: "var(--radius-sm)" }}
+                />
+                <p style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginTop: 6, textAlign: "center" }}>
+                  Compare the items below with the photo. Pinch to zoom.
+                </p>
+              </section>
+            )}
+
             <section className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               <div className="field">
                 <label className="field-label" htmlFor="merchant">
@@ -330,9 +372,17 @@ export default function ScanPage() {
                     type="date"
                     className="input mono"
                     value={date}
-                    onChange={(e) => setDate(e.target.value)}
+                    onChange={(e) => {
+                      setDate(e.target.value);
+                      if (e.target.value) setDateUnreadable(false);
+                    }}
                     required
                   />
+                  {dateUnreadable && (
+                    <span style={{ fontSize: "0.78rem", color: "var(--warning)" }}>
+                      The date couldn&apos;t be read. Please enter it.
+                    </span>
+                  )}
                 </div>
 
                 <div className="field">
@@ -408,7 +458,6 @@ export default function ScanPage() {
                       <input
                         type="number"
                         step="any"
-                        min="0"
                         className="input mono"
                         value={item.unitPrice}
                         onChange={(e) =>
@@ -421,7 +470,6 @@ export default function ScanPage() {
                       <input
                         type="number"
                         step="any"
-                        min="0"
                         className="input mono"
                         value={item.totalPrice}
                         onChange={(e) =>
@@ -462,6 +510,35 @@ export default function ScanPage() {
                   onChange={(e) => setNotes(e.target.value)}
                 />
               </div>
+
+              <div className="field" style={{ marginBottom: 12 }}>
+                <label className="field-label" htmlFor="printed-total">
+                  Total on Receipt
+                </label>
+                <input
+                  id="printed-total"
+                  type="number"
+                  step="any"
+                  className="input mono"
+                  placeholder="As printed on the receipt"
+                  value={printedTotal ?? ""}
+                  onChange={(e) => {
+                    const v = parseFloat(e.target.value);
+                    setPrintedTotal(Number.isFinite(v) ? v : null);
+                  }}
+                />
+              </div>
+
+              {mismatch && (
+                <div className="alert alert-warning" role="alert" style={{ marginBottom: 12 }}>
+                  <AlertCircle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+                  <span>
+                    The items add up to {formatCurrency(mismatch.itemsTotal, currency)}, but the receipt
+                    says {formatCurrency(mismatch.printedTotal, currency)}. Check the prices against the
+                    photo.
+                  </span>
+                </div>
+              )}
 
               <div
                 style={{

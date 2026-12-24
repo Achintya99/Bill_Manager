@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import type { ScanResult } from "@/lib/types";
+import { sanitizeScanResult } from "@/lib/scan";
+import { bearerToken, verifyFirebaseIdToken } from "@/lib/server/auth";
 
 interface ScanRequestBody {
   imageBase64?: string;
@@ -10,6 +11,18 @@ interface ScanRequestBody {
 
 export async function POST(req: NextRequest) {
   try {
+    // Only signed-in users of this app may scan: otherwise anyone could use the server's Gemini key.
+    const uid = await verifyFirebaseIdToken(
+      bearerToken(req.headers.get("authorization")),
+      process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID
+    );
+    if (!uid) {
+      return NextResponse.json(
+        { code: "UNAUTHORIZED", message: "Please sign in again to scan bills." },
+        { status: 401 }
+      );
+    }
+
     const body = (await req.json()) as ScanRequestBody;
     const apiKey =
       process.env.GEMINI_API_KEY?.trim() ||
@@ -48,15 +61,14 @@ export async function POST(req: NextRequest) {
           ];
 
     const defaultCurrency = body.defaultCurrency || "INR";
-    const today = new Date().toISOString().slice(0, 10);
 
     const prompt = `You are a receipt and bill parser. Extract all purchased items from this bill image.
 Return ONLY valid JSON matching this exact structure:
 {
   "merchant": "Store or restaurant name",
-  "date": "YYYY-MM-DD",
+  "date": "YYYY-MM-DD, or null if no date is printed or it is unreadable",
   "currency": "ISO 4217 3-letter currency code (e.g. INR, USD, EUR, GBP). Default to ${defaultCurrency} if unclear.",
-  "total": 0,
+  "total": "The grand total printed on the receipt, as a number, or null if unreadable",
   "items": [
     {
       "name": "Clean human-readable item name in English",
@@ -71,18 +83,19 @@ Return ONLY valid JSON matching this exact structure:
 Rules:
 - If the receipt is in Spanish or any other non-English language, translate every item "name" into clear, natural English (keep proper brand names if helpful, e.g. "Whole Milk", "Sourdough Bread").
 - Convert European/Spanish decimal commas (e.g. "12,50") into standard JSON numbers (e.g. 12.50) and DD/MM/YYYY dates into YYYY-MM-DD.
-- If the date is missing or unreadable, use "${today}".
-- Include taxes/discounts only if they are standalone line items; otherwise focus on the bought items.
+- If the date is missing or unreadable, set "date" to null. Never guess a date.
+- Include taxes/discounts only if they are standalone line items; otherwise focus on the bought items. A discount line has a negative totalPrice.
+- Items sold by weight may be printed over two lines (e.g. "PATATA" then "0,722 kg 1,90 €/kg 1,37"): that is one item with quantity 0.722 and unitPrice 1.90.
 - Make sure quantity * unitPrice roughly equals totalPrice. If only line total is shown, set quantity=1 and unitPrice=totalPrice.
 - Pick the best matching categoryName from the provided list; use "Other" if unsure.`;
 
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(
-      apiKey
-    )}`;
+    const geminiUrl =
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";
 
     const response = await fetch(geminiUrl, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      // The key goes in a header, not the URL, so it doesn't end up in request logs.
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
         contents: [
           {
@@ -140,36 +153,16 @@ Rules:
       );
     }
 
-    const parsed = JSON.parse(rawText) as Partial<ScanResult>;
-    const sanitized: ScanResult = {
-      merchant: String(parsed.merchant || "Unknown Merchant").trim(),
-      date:
-        typeof parsed.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(parsed.date)
-          ? parsed.date
-          : today,
-      currency:
-        typeof parsed.currency === "string" && parsed.currency.length === 3
-          ? parsed.currency.toUpperCase()
-          : defaultCurrency,
-      total: Number(parsed.total) || 0,
-      items: Array.isArray(parsed.items)
-        ? parsed.items.map((item) => {
-            const qty = Number(item.quantity) > 0 ? Number(item.quantity) : 1;
-            const totalPrice = Number(item.totalPrice) || Number(item.unitPrice) || 0;
-            const unitPrice =
-              Number(item.unitPrice) > 0
-                ? Number(item.unitPrice)
-                : Number((totalPrice / qty).toFixed(2));
-            return {
-              name: String(item.name || "Item").trim(),
-              quantity: qty,
-              unitPrice,
-              totalPrice,
-              categoryName: String(item.categoryName || "Other"),
-            };
-          })
-        : [],
-    };
+    let parsed: Parameters<typeof sanitizeScanResult>[0];
+    try {
+      parsed = JSON.parse(rawText);
+    } catch {
+      return NextResponse.json(
+        { code: "PARSE_FAILED", message: "Gemini's answer could not be read. Try again or enter the bill manually." },
+        { status: 502 }
+      );
+    }
+    const sanitized = sanitizeScanResult(parsed, defaultCurrency);
 
     return NextResponse.json(sanitized);
   } catch (error) {
