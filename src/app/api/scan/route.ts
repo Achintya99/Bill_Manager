@@ -59,7 +59,7 @@ Return ONLY valid JSON matching this exact structure:
   "total": 0,
   "items": [
     {
-      "name": "Clean human-readable item name",
+      "name": "Clean human-readable item name in English",
       "quantity": 1,
       "unitPrice": 0,
       "totalPrice": 0,
@@ -69,6 +69,8 @@ Return ONLY valid JSON matching this exact structure:
 }
 
 Rules:
+- If the receipt is in Spanish or any other non-English language, translate every item "name" into clear, natural English (keep proper brand names if helpful, e.g. "Whole Milk", "Sourdough Bread").
+- Convert European/Spanish decimal commas (e.g. "12,50") into standard JSON numbers (e.g. 12.50) and DD/MM/YYYY dates into YYYY-MM-DD.
 - If the date is missing or unreadable, use "${today}".
 - Include taxes/discounts only if they are standalone line items; otherwise focus on the bought items.
 - Make sure quantity * unitPrice roughly equals totalPrice. If only line total is shown, set quantity=1 and unitPrice=totalPrice.
